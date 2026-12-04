@@ -181,6 +181,9 @@ fn generated_docx_replaces_fields_expands_appendix_and_keeps_header_formatting()
         .collect::<Vec<_>>();
 
     crate::documents_docx::generate_contract(&template, &order, &items, &client, &output).unwrap();
+    if let Ok(destination) = std::env::var("ABN_EXPORT_CONTRACT") {
+        fs::copy(&output, destination).unwrap();
+    }
     let mut archive = ZipArchive::new(fs::File::open(&output).unwrap()).unwrap();
     let mut document = String::new();
     archive
@@ -245,6 +248,12 @@ fn generated_xlsx_documents_have_values_formulas_and_template_drawings() {
     crate::documents_xlsx::generate_invoice(&templates, &order, &items, &client, &invoice).unwrap();
     crate::documents_xlsx::generate_packing_list(&templates, &order, &items, &client, &packing)
         .unwrap();
+    if let Ok(destination) = std::env::var("ABN_EXPORT_INVOICE") {
+        fs::copy(&invoice, destination).unwrap();
+    }
+    if let Ok(destination) = std::env::var("ABN_EXPORT_PACKING") {
+        fs::copy(&packing, destination).unwrap();
+    }
     for path in [&invoice, &packing] {
         let mut archive = ZipArchive::new(fs::File::open(path).unwrap()).unwrap();
         assert!(
@@ -261,17 +270,17 @@ fn generated_xlsx_documents_have_values_formulas_and_template_drawings() {
     let invoice_book = umya_spreadsheet::reader::xlsx::read(&invoice).unwrap();
     let invoice_sheet = invoice_book.sheet(0).unwrap();
     assert_eq!(invoice_sheet.cell("B16").unwrap().get_value(), "Болт");
-    assert_eq!(invoice_sheet.cell("G16").unwrap().get_formula(), "=E16*F16");
+    assert_eq!(invoice_sheet.cell("G16").unwrap().get_formula(), "E16*F16");
     assert_eq!(
-        invoice_sheet.cell("G17").unwrap().get_formula(),
-        "=SUM(G16:G16)"
+        invoice_sheet.cell("G84").unwrap().get_formula(),
+        "SUM(G16:G83)"
     );
     let packing_book = umya_spreadsheet::reader::xlsx::read(&packing).unwrap();
     let packing_sheet = packing_book.sheet(0).unwrap();
     assert_eq!(packing_sheet.cell("D16").unwrap().get_value(), "Ящик");
-    assert_eq!(packing_sheet.cell("G16").unwrap().get_formula(), "=E16*F16");
+    assert_eq!(packing_sheet.cell("G16").unwrap().get_formula(), "E16*F16");
     assert_eq!(
-        packing_sheet.cell("A18").unwrap().get_value(),
+        packing_sheet.cell("A85").unwrap().get_value(),
         "Вес брутто, кг. / Gross weight, kg: не указан"
     );
     fs::remove_file(invoice).unwrap();

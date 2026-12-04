@@ -345,10 +345,12 @@ fn fill_appendix(
                 item.article.clone(),
                 if item.quantity == 0.0 {
                     String::new()
+                } else if item.quantity.fract() == 0.0 {
+                    format!("{:.1}", item.quantity)
                 } else {
                     item.quantity.to_string()
                 },
-                format!("DAP г. {city}, Республика Казахстан."),
+                String::new(),
                 format!(
                     "{:.2} USD",
                     crate::formatting::python_round(item.unit_price_usd, 2)
@@ -362,7 +364,9 @@ fn fill_appendix(
             vec![String::new(); 6]
         };
         for (cell_index, value) in cell_indexes.iter().take(6).zip(values) {
-            set_cell_text(&mut cells[*cell_index], &value);
+            if !is_vertical_merge_continuation(&cells[*cell_index]) {
+                set_cell_text(&mut cells[*cell_index], &value);
+            }
         }
     }
     row_indexes = direct_element_indexes(children, b"tr");
@@ -389,6 +393,29 @@ fn fill_appendix(
         &value,
     );
     Ok(())
+}
+
+fn is_vertical_merge_continuation(node: &XmlNode) -> bool {
+    match node {
+        XmlNode::Element { children, .. } => children.iter().any(|child| {
+            if is_element(child, b"vMerge") {
+                match child {
+                    XmlNode::Element { start, .. } | XmlNode::Empty(start) => {
+                        let value = start.attributes().with_checks(false).flatten().find_map(|attr| {
+                            (attr.key.local_name().as_ref() == b"val")
+                                .then(|| attr.unescape_value().ok().map(|v| v.into_owned()))
+                                .flatten()
+                        });
+                        value.as_deref().is_none_or(|value| value == "continue")
+                    }
+                    XmlNode::Other(_) => false,
+                }
+            } else {
+                is_vertical_merge_continuation(child)
+            }
+        }),
+        XmlNode::Empty(_) | XmlNode::Other(_) => false,
+    }
 }
 
 fn compact_contract_header(root: &mut [XmlNode]) {
@@ -567,7 +594,7 @@ fn apply_replacements(
             .collect::<Vec<_>>();
         for index in 0..3 {
             replacements.push((
-                format!("{token}{}}}", index + 1),
+                format!("{token}{}{}", index + 1, "}}"),
                 lines.get(index).copied().unwrap_or("").to_owned(),
             ));
         }

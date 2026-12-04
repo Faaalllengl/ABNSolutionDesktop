@@ -2,6 +2,7 @@ use tauri::Manager;
 
 pub mod app_state;
 pub mod commands;
+pub mod db_migrations;
 pub mod document_models;
 pub mod documents_docx;
 pub mod documents_xlsx;
@@ -36,6 +37,7 @@ pub fn run() {
             if schema_version == 0 {
                 conn.execute_batch(include_str!("../migrations/001_initial.sql"))?;
             }
+            db_migrations::migrate_to_current(&conn)?;
             app.manage(app_state::AppState {
                 db_path,
                 data_dir,
@@ -45,6 +47,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::app_get_status,
+            commands::app_import_legacy_database,
             commands::clients_list,
             commands::orders_list,
             commands::order_get,

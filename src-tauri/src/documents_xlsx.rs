@@ -12,7 +12,7 @@ fn spreadsheet_error() -> AppError {
 }
 
 fn cell_text(sheet: &mut Worksheet, address: &str, value: impl AsRef<str>) {
-    sheet.cell_mut(address).set_value(value.as_ref());
+    sheet.cell_mut(address).set_value_string(value.as_ref());
 }
 
 fn cell_number(sheet: &mut Worksheet, address: &str, value: f64) {
@@ -79,7 +79,11 @@ fn prepare_item_rows(sheet: &mut Worksheet, count: usize) -> u32 {
             }
         }
     }
-    FIRST + count as u32
+    if count > CAPACITY {
+        FIRST + count as u32
+    } else {
+        FIRST + CAPACITY as u32
+    }
 }
 
 fn column_name(mut column: u32) -> String {
@@ -219,7 +223,7 @@ pub fn generate_invoice(
         );
         sheet
             .cell_mut(format!("G{row}"))
-            .set_formula(format!("=E{row}*F{row}"));
+            .set_formula(format!("E{row}*F{row}"));
     }
     cell_text(
         sheet,
@@ -228,7 +232,7 @@ pub fn generate_invoice(
     );
     sheet
         .cell_mut(format!("G{total_row}"))
-        .set_formula(format!("=SUM(G16:G{})", total_row - 1));
+        .set_formula(format!("SUM(G16:G{})", total_row - 1));
     umya_spreadsheet::writer::xlsx::write(&workbook, output).map_err(|_| spreadsheet_error())?;
     preserve_xlsx_drawings(&template, output)
 }
@@ -250,7 +254,9 @@ pub fn generate_packing_list(
     let total_row = prepare_item_rows(sheet, items.len());
     clear_item_rows(sheet, items.len(), Some(4));
     let gross_row = total_row + 1;
-    sheet.add_merge_cells(format!("D16:D{}", total_row - 1));
+    // The legacy generator keeps the packing description merged through the
+    // full template item area, even when the current order has fewer items.
+    sheet.add_merge_cells("D16:D83".to_owned());
     sheet.add_merge_cells(format!("A{total_row}:F{total_row}"));
     sheet.add_merge_cells(format!("A{gross_row}:G{gross_row}"));
     let number = order_number(order);
@@ -311,7 +317,7 @@ pub fn generate_packing_list(
         }
         sheet
             .cell_mut(format!("G{row}"))
-            .set_formula(format!("=E{row}*F{row}"));
+            .set_formula(format!("E{row}*F{row}"));
     }
     cell_text(
         sheet,
@@ -320,7 +326,7 @@ pub fn generate_packing_list(
     );
     sheet
         .cell_mut(format!("G{total_row}"))
-        .set_formula(format!("=SUM(G16:G{})", total_row - 1));
+        .set_formula(format!("SUM(G16:G{})", total_row - 1));
     cell_text(
         sheet,
         &format!("A{gross_row}"),

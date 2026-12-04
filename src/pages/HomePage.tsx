@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { Client, OrderSummary } from '../types/models';
 import { ordersApi } from '../services/orders';
+import { settingsApi } from '../services/settings';
 import { chooseFile } from '../services/files';
 import { notify } from '../utils/toast';
 import { AppShell } from '../components/AppShell';
@@ -28,6 +29,7 @@ export function HomePage() {
   const [fileName, setFileName] = useState('Выберите файл или перетащите его сюда');
   const [saving, setSaving] = useState(false);
   const [taskFormOpen, setTaskFormOpen] = useState(false);
+  const [databaseBusy, setDatabaseBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -51,6 +53,20 @@ export function HomePage() {
       const path = await chooseFile(['pdf'], 'PDF-файл производителя');
       if (path) { setFilePath(path); setFileName(path.split(/[\\/]/).pop() ?? path); }
     } catch (reason) { notify((reason as Error).message); }
+  };
+
+  const importLegacyDatabase = async () => {
+    try {
+      const path = await chooseFile(['db', 'sqlite', 'sqlite3'], 'База данных ABN Solution');
+      if (!path || !window.confirm('Импортировать выбранную базу? Текущая база приложения будет сохранена в резервную копию; исходный файл не изменяется.')) return;
+      setDatabaseBusy(true);
+      const result = await settingsApi.importLegacyDatabase(path);
+      const [orderRows, clientRows] = await Promise.all([ordersApi.list(), ordersApi.clients()]);
+      setOrders(orderRows);
+      setClients(clientRows);
+      notify(`Импортировано: заказов ${result.orders}, деталей ${result.parts}, клиентов ${result.clients}`);
+    } catch (reason) { notify((reason as Error).message); }
+    finally { setDatabaseBusy(false); }
   };
 
   const importOrder = async (event: FormEvent<HTMLFormElement>) => {
@@ -99,7 +115,7 @@ export function HomePage() {
       actions={<label className="search-box" htmlFor="orderSearch"><span aria-hidden="true">⌕</span><input id="orderSearch" type="search" placeholder="Поиск по заказам" value={query} onChange={(event) => setQuery(event.target.value)} /></label>}>
       <section className="dashboard-grid">
         <article className="panel orders-panel" id="orders">
-          <div className="panel-heading"><div><p className="eyebrow">АКТИВНОСТЬ</p><h2>Последние заказы</h2></div><button className="outline-button" onClick={() => setImportOpen(true)}>Добавить заказ <span aria-hidden="true">＋</span></button></div>
+          <div className="panel-heading"><div><p className="eyebrow">АКТИВНОСТЬ</p><h2>Последние заказы</h2></div><div className="panel-heading-actions">{!loading && !error && orders.length === 0 && clients.length === 0 ? <button className="text-button" disabled={databaseBusy} onClick={() => void importLegacyDatabase()}>{databaseBusy ? 'Импортирую базу…' : 'Перенести старую базу'}</button> : null}<button className="outline-button" onClick={() => setImportOpen(true)}>Добавить заказ <span aria-hidden="true">＋</span></button></div></div>
           {error ? <PageMessage error={error} /> : <div className="table-wrap"><table><thead><tr><th>ЗАКАЗ</th><th>ПОСТАВЩИК</th><th>ДАТА ДОБАВЛЕНИЯ</th><th>СУММА</th><th></th><th></th></tr></thead>
             <tbody>{loading ? <tr><td className="table-loading-row" colSpan={6}>Загрузка заказов…</td></tr> : filteredOrders.map((order) => <tr key={order.orderId} data-search={`${order.orderNumber} ${order.name} ${order.totalPriceUsd}`}>
               <td className="order-cell"><a className="order-number order-link" href={`/?page=order&id=${order.orderId}`}>№ {order.orderNumber}</a><span className="order-name">{order.name}</span></td>

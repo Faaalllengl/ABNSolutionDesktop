@@ -134,6 +134,20 @@ pub async fn app_get_status(state: State<'_, AppState>) -> Result<Value> {
 }
 
 #[tauri::command]
+pub async fn app_import_legacy_database(
+    file_path: String,
+    state: State<'_, AppState>,
+) -> Result<Value> {
+    let source = PathBuf::from(file_path);
+    let target = state.db_path.clone();
+    let backups = state.data_dir.join("backups");
+    blocking(move||{
+        let stats=crate::db_migrations::import_legacy_database(&source,&target,&backups)?;
+        Ok(json!({"orders":stats.orders,"parts":stats.parts,"clients":stats.clients,"clientsImportedFromLegacyFile":stats.legacy_clients_added}))
+    }).await
+}
+
+#[tauri::command]
 pub async fn clients_list(state: State<'_, AppState>) -> Result<Vec<ClientDto>> {
     let path = state.db_path.clone();
     blocking(move || { let conn=open_db(&path)?; let mut stmt=conn.prepare("SELECT client_id,client_key,name_ru,name_en,address_ru,address_en,bin_ru,bin_en,bank_ru,bank_en FROM clients ORDER BY client_id")?; Ok(stmt.query_map([],|r|Ok(ClientDto{client_id:r.get(0)?,client_key:r.get(1)?,name_ru:r.get(2)?,name_en:r.get(3)?,address_ru:r.get(4)?,address_en:r.get(5)?,bin_ru:r.get(6)?,bin_en:r.get(7)?,bank_ru:r.get(8)?,bank_en:r.get(9)?}))?.collect::<std::result::Result<_,_>>()?) }).await
