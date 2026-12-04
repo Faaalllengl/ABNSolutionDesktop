@@ -2,6 +2,11 @@
 name = "abn_solution_core"
 version = "0.1.0"
 edition = "2024"
+build = "build.rs"
+
+[lib]
+name = "abn_solution_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [dependencies]
 calamine = "0.39.0"
@@ -15,3 +20,11 @@ serde_json = "1"
 thiserror = "2"
 umya-spreadsheet = "3.1.1"
 zip = "6"
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+keyring = { version = "3", features = ["windows-native"] }
+reqwest = { version = "0.12", features = ["json", "blocking"] }
+tokio = { version = "1", features = ["time"] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }

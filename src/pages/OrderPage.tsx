@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { Client, Order, OrderItem, Screen } from '../types/models';
 import { ordersApi } from '../services/orders';
+import { settingsApi } from '../services/settings';
 import { chooseFile } from '../services/files';
 import { notify } from '../utils/toast';
 import { AppShell } from '../components/AppShell';
@@ -45,6 +46,8 @@ export function OrderPage({ orderId }: { orderId: number | null }) {
   const [visibleColumns, setVisibleColumns] = useState(readColumns);
   const [sort, setSort] = useState<{ key: ColumnKey | ''; direction: 1 | -1 }>({ key: '', direction: 1 });
   const [translateBusy, setTranslateBusy] = useState(false);
+  const [geminiSecret, setGeminiSecret] = useState('');
+  const translationDialog = useRef<HTMLDialogElement>(null);
   const [generateBusy, setGenerateBusy] = useState(false);
   const [generationNote, setGenerationNote] = useState('');
   const [identificationView, setIdentificationView] = useState<IdentificationView>('choose');
@@ -103,9 +106,7 @@ export function OrderPage({ orderId }: { orderId: number | null }) {
         if (item.orderItemId !== itemId) return item;
         const numeric = key === 'quantity' || key === 'unitPriceUsd' || key === 'unitWeightKg';
         const value: unknown = numeric ? (raw === '' ? null : Number(raw)) : raw;
-        const updated = { ...item, [key]: value };
-        if (key === 'quantity' || key === 'unitPriceUsd') updated.totalPriceUsd = Math.round(Number(updated.quantity || 0) * Number(updated.unitPriceUsd || 0) * 100) / 100;
-        return updated;
+        return { ...item, [key]: value };
       });
       return { ...current, items };
     });
@@ -142,6 +143,13 @@ export function OrderPage({ orderId }: { orderId: number | null }) {
 
   const translate = async () => {
     if (!order) return;
+    try {
+      const settings = await settingsApi.translation();
+      if (!settings.configured) {
+        translationDialog.current?.showModal();
+        return;
+      }
+    } catch (reason) { notify((reason as Error).message); return; }
     setTranslateBusy(true);
     try {
       const result = await ordersApi.translate(order.orderId);
@@ -150,6 +158,17 @@ export function OrderPage({ orderId }: { orderId: number | null }) {
       notify(`${message}${result.failed ? ` Не удалось перевести: ${result.failed}.` : ''}${result.timedOut ? ' Сработал общий лимит времени; готовые переводы сохранены.' : ''}`);
     } catch (reason) { notify((reason as Error).message); }
     finally { setTranslateBusy(false); }
+  };
+
+  const saveGeminiSecret = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!geminiSecret.trim()) { notify('Введите ключ Gemini'); return; }
+    try {
+      await settingsApi.saveTranslationSecret(geminiSecret);
+      setGeminiSecret('');
+      translationDialog.current?.close();
+      await translate();
+    } catch (reason) { notify((reason as Error).message); }
   };
 
   const generateDocuments = async () => {
@@ -340,6 +359,13 @@ export function OrderPage({ orderId }: { orderId: number | null }) {
             <p className="identification-import-status" role="status">{identificationStatus}</p><footer className="identification-dialog-footer"><span>Совпавшие позиции будут отмечены в заказе</span><div><button className="outline-button" onClick={() => setIdentificationMode('choose')}>Назад</button></div></footer>
           </section> : null}
         </div>
+      </dialog>
+      <dialog className="identification-dialog" ref={translationDialog} onClose={() => setGeminiSecret('')}>
+        <form className="identification-dialog-card" onSubmit={(event) => void saveGeminiSecret(event)}>
+          <header className="identification-dialog-header"><div><h2>Ключ Gemini</h2><p>Ключ сохраняется в Windows Credential Manager. Он не передаётся в интерфейс после сохранения.</p></div><button type="button" className="modal-close" onClick={() => translationDialog.current?.close()} aria-label="Закрыть">×</button></header>
+          <label className="translation-key-field">API-ключ<input className="cell-input" type="password" autoComplete="new-password" value={geminiSecret} onChange={(event) => setGeminiSecret(event.target.value)} /></label>
+          <footer className="identification-dialog-footer"><span>Секрет хранится на этом компьютере</span><div><button type="button" className="outline-button" onClick={() => translationDialog.current?.close()}>Отмена</button><button type="submit" className="primary-button">Сохранить и перевести</button></div></footer>
+        </form>
       </dialog>
     </>}
   </AppShell>;
