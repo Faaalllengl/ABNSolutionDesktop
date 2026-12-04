@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Main window with native file picker access",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open", "dialog:allow-save"]
+  "permissions": ["dialog:allow-open", "dialog:allow-save"]
 }

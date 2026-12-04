@@ -419,7 +419,7 @@ pub async fn catalog_import_update(
         let rows = crate::xlsx_import::import_base_update_xlsx(&input)?;
         let mut conn = open_db(&db_path)?;
         let tx = conn.transaction()?;
-        let supplier_id: i64 = tx.query_row("SELECT supplier_id FROM suppliers WHERE is_active=1 ORDER BY sort_order,supplier_id LIMIT 1", [], |r| r.get(0)).optional()?.ok_or_else(|| AppError::database())?;
+        let supplier_id: i64 = tx.query_row("SELECT supplier_id FROM suppliers WHERE is_active=1 ORDER BY sort_order,supplier_id LIMIT 1", [], |r| r.get(0)).optional()?.ok_or_else(AppError::database)?;
         let mut summary = ImportSummaryDto::default();
         for item in rows {
             let existing: Option<i64> = tx.query_row("SELECT part_id FROM parts WHERE upper(trim(article))=upper(trim(?1))", [&item.article], |r|r.get(0)).optional()?;
@@ -570,6 +570,7 @@ pub async fn order_generate_documents(order_id: i64, state: State<'_, AppState>)
 }
 
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn order_import_pdf(
     file_path: String,
     name: String,
@@ -643,11 +644,11 @@ impl crate::translation::TranslationProvider for GeminiProvider {
         &mut self,
         original_name: &str,
         timeout: std::time::Duration,
-    ) -> std::result::Result<String, ()> {
+    ) -> std::result::Result<String, crate::translation::TranslationProviderError> {
         let client = reqwest::blocking::Client::builder()
             .timeout(timeout)
             .build()
-            .map_err(|_| ())?;
+            .map_err(|_| crate::translation::TranslationProviderError)?;
         let url = format!(
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent?key={}",
             self.key
@@ -660,15 +661,17 @@ impl crate::translation::TranslationProvider for GeminiProvider {
                 "generationConfig": {"temperature": 0.1, "maxOutputTokens": 120}
             }))
             .send()
-            .map_err(|_| ())?;
+            .map_err(|_| crate::translation::TranslationProviderError)?;
         if !response.status().is_success() {
-            return Err(());
+            return Err(crate::translation::TranslationProviderError);
         }
-        let body: Value = response.json().map_err(|_| ())?;
+        let body: Value = response
+            .json()
+            .map_err(|_| crate::translation::TranslationProviderError)?;
         body.pointer("/candidates/0/content/parts/0/text")
             .and_then(Value::as_str)
             .map(str::to_owned)
-            .ok_or(())
+            .ok_or(crate::translation::TranslationProviderError)
     }
 }
 

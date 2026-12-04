@@ -101,7 +101,7 @@ fn words_en(n: u64) -> String {
         return ONES[n as usize].into();
     }
     if n < 100 {
-        return if n % 10 == 0 {
+        return if n.is_multiple_of(10) {
             TENS[(n / 10) as usize].into()
         } else {
             format!("{}-{}", TENS[(n / 10) as usize], ONES[(n % 10) as usize])
@@ -180,7 +180,7 @@ fn words_ru(n: u64) -> String {
         return ONES[n as usize].into();
     }
     if n < 100 {
-        return if n % 10 == 0 {
+        return if n.is_multiple_of(10) {
             TENS[(n / 10) as usize].into()
         } else {
             format!("{} {}", TENS[(n / 10) as usize], ONES[(n % 10) as usize])
@@ -218,19 +218,6 @@ fn words_ru(n: u64) -> String {
         }
     }
     n.to_string()
-}
-
-fn grouped(value: f64) -> String {
-    let raw = format!("{value:.2}");
-    let (whole, fraction) = raw.split_once('.').unwrap_or((&raw, "00"));
-    let mut out = String::new();
-    for (index, ch) in whole.chars().enumerate() {
-        if index > 0 && (whole.len() - index) % 3 == 0 {
-            out.push(',');
-        }
-        out.push(ch);
-    }
-    format!("{out}.{fraction}")
 }
 
 pub fn money_words(value: f64) -> (String, String) {

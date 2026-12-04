@@ -31,8 +31,8 @@ pub fn update_order(
         return Err(AppError::not_found("Заказ не найден"));
     }
     let client_id = order.get("client_id").and_then(Value::as_i64);
-    if let Some(client_id) = client_id {
-        if conn
+    if let Some(client_id) = client_id
+        && conn
             .query_row(
                 "SELECT 1 FROM clients WHERE client_id=?1",
                 [client_id],
@@ -42,7 +42,6 @@ pub fn update_order(
         {
             return Err(AppError::validation("Выбранный клиент не найден"));
         }
-    }
     conn.execute(
         "UPDATE orders SET name=?1, order_date=?2, client_id=?3, contract_number=?4, contract_date=?5, delivery_city=?6, packing=?7 WHERE order_id=?8",
         params![

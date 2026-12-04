@@ -135,11 +135,10 @@ fn collect_text(nodes: &[XmlNode], output: &mut String) {
         {
             if element_name(start) == b"t" {
                 for child in children {
-                    if let XmlNode::Other(event) = child {
-                        if let Some(text) = text_value(event) {
+                    if let XmlNode::Other(event) = child
+                        && let Some(text) = text_value(event) {
                             output.push_str(&text);
                         }
-                    }
                 }
             } else {
                 collect_text(children, output);
@@ -150,8 +149,8 @@ fn collect_text(nodes: &[XmlNode], output: &mut String) {
 
 fn replace_text_nodes(nodes: &mut [XmlNode], replacement: &str, wrote: &mut bool) {
     for node in nodes {
-        if let XmlNode::Empty(start) = node {
-            if element_name(start) == b"t" {
+        if let XmlNode::Empty(start) = node
+            && element_name(start) == b"t" {
                 let mut start = start.clone();
                 if !*wrote && (replacement.starts_with(' ') || replacement.ends_with(' ')) {
                     start.push_attribute(("xml:space", "preserve"));
@@ -165,7 +164,6 @@ fn replace_text_nodes(nodes: &mut [XmlNode], replacement: &str, wrote: &mut bool
                 *wrote = true;
                 continue;
             }
-        }
         if let XmlNode::Element {
             start, children, ..
         } = node
@@ -214,11 +212,10 @@ fn replace_paragraphs(nodes: &mut [XmlNode], replacements: &[(String, String)]) 
             for (old, new) in replacements {
                 updated = updated.replace(old, new);
             }
-            if updated != original {
-                if let XmlNode::Element { children, .. } = node {
+            if updated != original
+                && let XmlNode::Element { children, .. } = node {
                     replace_text_nodes(children, &updated, &mut false);
                 }
-            }
         } else if let XmlNode::Element { children, .. } = node {
             replace_paragraphs(children, replacements);
         }
@@ -238,11 +235,10 @@ fn nth_element_mut<'a>(
             }
             *seen += 1;
         }
-        if let XmlNode::Element { children, .. } = node {
-            if let Some(found) = nth_element_mut(children, local, target, seen) {
+        if let XmlNode::Element { children, .. } = node
+            && let Some(found) = nth_element_mut(children, local, target, seen) {
                 return Some(found);
             }
-        }
     }
     None
 }
@@ -289,21 +285,15 @@ fn insert_text_in_first_run(nodes: &mut [XmlNode], value: &str) -> bool {
                 });
                 return true;
             }
-        } else if let XmlNode::Element { children, .. } = node {
-            if insert_text_in_first_run(children, value) {
+        } else if let XmlNode::Element { children, .. } = node
+            && insert_text_in_first_run(children, value) {
                 return true;
             }
-        }
     }
     false
 }
 
-fn fill_appendix(
-    root: &mut [XmlNode],
-    items: &[DocumentItem],
-    city: &str,
-    total: f64,
-) -> Result<()> {
+fn fill_appendix(root: &mut [XmlNode], items: &[DocumentItem], total: f64) -> Result<()> {
     let mut seen = 0;
     let table = nth_element_mut(root, b"tbl", 1, &mut seen).ok_or_else(docx_error)?;
     let XmlNode::Element { children, .. } = table else {
@@ -401,11 +391,16 @@ fn is_vertical_merge_continuation(node: &XmlNode) -> bool {
             if is_element(child, b"vMerge") {
                 match child {
                     XmlNode::Element { start, .. } | XmlNode::Empty(start) => {
-                        let value = start.attributes().with_checks(false).flatten().find_map(|attr| {
-                            (attr.key.local_name().as_ref() == b"val")
-                                .then(|| attr.unescape_value().ok().map(|v| v.into_owned()))
+                        let value =
+                            start
+                                .attributes()
+                                .with_checks(false)
                                 .flatten()
-                        });
+                                .find_map(|attr| {
+                                    (attr.key.local_name().as_ref() == b"val")
+                                        .then(|| attr.unescape_value().ok().map(|v| v.into_owned()))
+                                        .flatten()
+                                });
                         value.as_deref().is_none_or(|value| value == "continue")
                     }
                     XmlNode::Other(_) => false,
@@ -640,7 +635,7 @@ pub fn generate_contract(
                     items.iter().map(|item| item.total_price_usd).sum(),
                     2,
                 );
-                fill_appendix(&mut nodes, items, city, sum)?;
+                fill_appendix(&mut nodes, items, sum)?;
                 compact_contract_header(&mut nodes);
             }
             let mut xml_writer = Writer::new(Vec::new());

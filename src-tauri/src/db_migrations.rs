@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use rusqlite::{Connection, OpenFlags, OptionalExtension, backup::Backup, params};
 
@@ -430,9 +430,4 @@ mod tests {
         assert_eq!(version, CURRENT_VERSION);
         assert_eq!(integrity, "ok");
     }
-}
-
-#[allow(dead_code)]
-fn _documented_target_path(path: &Path) -> PathBuf {
-    path.to_path_buf()
 }

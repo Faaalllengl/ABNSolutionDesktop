@@ -26,12 +26,15 @@ pub struct TranslationOutcome {
     pub message: Option<String>,
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct TranslationProviderError;
+
 pub trait TranslationProvider {
     fn translate(
         &mut self,
         original_name: &str,
         timeout: Duration,
-    ) -> std::result::Result<String, ()>;
+    ) -> std::result::Result<String, TranslationProviderError>;
 }
 
 #[derive(Default)]
@@ -204,7 +207,7 @@ mod tests {
     use super::*;
 
     struct MockProvider {
-        values: Vec<std::result::Result<String, ()>>,
+        values: Vec<std::result::Result<String, TranslationProviderError>>,
         timeouts: Vec<Duration>,
         sleep: Duration,
     }
@@ -213,13 +216,13 @@ mod tests {
             &mut self,
             _original_name: &str,
             timeout: Duration,
-        ) -> std::result::Result<String, ()> {
+        ) -> std::result::Result<String, TranslationProviderError> {
             self.timeouts.push(timeout);
             if !self.sleep.is_zero() {
                 std::thread::sleep(self.sleep.min(timeout + Duration::from_millis(5)));
             }
             if self.values.is_empty() {
-                return Err(());
+                return Err(TranslationProviderError);
             }
             self.values.remove(0)
         }
@@ -261,7 +264,11 @@ mod tests {
     fn preserves_partial_translations_and_updates_empty_part_name() {
         let conn = db_with_items(3);
         let mut provider = MockProvider {
-            values: vec![Ok("\"Перевод 1\"".into()), Err(()), Ok("Перевод 3".into())],
+            values: vec![
+                Ok("\"Перевод 1\"".into()),
+                Err(TranslationProviderError),
+                Ok("Перевод 3".into()),
+            ],
             timeouts: vec![],
             sleep: Duration::ZERO,
         };

@@ -43,3 +43,15 @@
 - PDFium: проверено извлечение двух строк из синтетического PDF; значения и артикулы совпали с эталоном.
 - DOCX/XLSX: генераторы OLD Python и Rust выполнены на одинаковых синтетических данных. Сравнение DOCX абзацев/таблиц и XLSX значений/типов ячеек/формул/объединений показало полное совпадение. В ходе сверки исправлены формулы XLSX, фиксированные строки итогов, тип строкового TNVED-кода и обработка шаблонов DOCX.
 - Офисное визуальное сравнение итоговых документов и live Gemini/API сетевые ошибки не автоматизировались; см. ручной чек-лист в STAGE6_TESTS.md.
+
+## Проверки этапа 7
+
+- `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings` — успешно, предупреждений/ошибок нет.
+- `cargo test --manifest-path src-tauri/Cargo.toml` — 19 passed, 0 failed, 1 ignored; ignored migration smoke ранее выполнен отдельно и прошёл.
+- `npm run build` и `npx --no-install tsc --noEmit -p tsconfig.app.json` — успешно.
+- `npm audit --audit-level=moderate` — 0 vulnerabilities.
+- `cargo audit` недоступен: cargo-audit не установлен. ESLint недоступен: нет локальной установки/конфига. Глобальные установки не выполнялись.
+- Tauri dev стартовал с минимизированным capability и CSP; процесс корректно остановлен.
+- Ручная инвентаризация зависимостей не выявила неиспользуемых: Cargo/NPM runtime и build зависимости имеют ссылки из кода/конфигурации.
+- Проверка git-tracked файлов: 0 секретных файлов, 0 Python-файлов, 0 совпадений с API-key шаблоном, 0 shell/eval ссылок.
+- Подробнее: [STAGE7_SECURITY.md](STAGE7_SECURITY.md).

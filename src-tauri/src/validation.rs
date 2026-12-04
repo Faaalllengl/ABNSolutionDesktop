@@ -63,13 +63,12 @@ fn number(value: Option<&Value>, field: &str, minimum: Option<f64>) -> Result<f6
             "Поле «{field}» должно быть конечным числом"
         )));
     }
-    if let Some(minimum) = minimum {
-        if parsed < minimum {
+    if let Some(minimum) = minimum
+        && parsed < minimum {
             return Err(AppError::validation(format!(
                 "Поле «{field}» должно быть не меньше {minimum}"
             )));
         }
-    }
     Ok(parsed)
 }
 

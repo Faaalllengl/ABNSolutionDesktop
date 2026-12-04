@@ -66,12 +66,12 @@ fn prepare_item_rows(sheet: &mut Worksheet, count: usize) -> u32 {
                 let target = format!("{}{}", column_name(column), row);
                 let style = sheet
                     .cell(&source[..])
-                    .map(|cell| cell.get_style().clone())
+                    .map(|cell| cell.style().clone())
                     .unwrap_or_default();
                 sheet.cell_mut(&target[..]).set_style(style);
                 let height = sheet
-                    .get_row_dimension(&last)
-                    .map(|dimension| dimension.get_height())
+                    .row_dimension(last)
+                    .map(|dimension| dimension.height())
                     .unwrap_or(0.0);
                 if height > 0.0 {
                     sheet.row_dimension_mut(row).set_height(height);
@@ -166,9 +166,7 @@ pub fn generate_invoice(
     let template = template_dir.join("invoice_template.xlsx");
     let mut workbook =
         umya_spreadsheet::reader::xlsx::read(&template).map_err(|_| spreadsheet_error())?;
-    let sheet = workbook
-        .get_sheet_mut(&0)
-        .map_err(|_| spreadsheet_error())?;
+    let sheet = workbook.sheet_mut(0).map_err(|_| spreadsheet_error())?;
     remove_merges(sheet, &["A84:F84"]);
     let total_row = prepare_item_rows(sheet, items.len());
     clear_item_rows(sheet, items.len(), None);
@@ -247,9 +245,7 @@ pub fn generate_packing_list(
     let template = template_dir.join("packing_list_template.xlsx");
     let mut workbook =
         umya_spreadsheet::reader::xlsx::read(&template).map_err(|_| spreadsheet_error())?;
-    let sheet = workbook
-        .get_sheet_mut(&0)
-        .map_err(|_| spreadsheet_error())?;
+    let sheet = workbook.sheet_mut(0).map_err(|_| spreadsheet_error())?;
     remove_merges(sheet, &["D16:D83", "A84:F84", "A85:G85"]);
     let total_row = prepare_item_rows(sheet, items.len());
     clear_item_rows(sheet, items.len(), Some(4));
@@ -342,9 +338,7 @@ pub fn create_base_update_workbook(
 ) -> Result<()> {
     use umya_spreadsheet::{Color, PatternValues};
     let mut workbook = umya_spreadsheet::new_file();
-    let sheet = workbook
-        .get_sheet_mut(&0)
-        .map_err(|_| spreadsheet_error())?;
+    let sheet = workbook.sheet_mut(0).map_err(|_| spreadsheet_error())?;
     sheet.set_name("База запчастей");
     let headers = [
         "Артикул",
@@ -358,12 +352,12 @@ pub fn create_base_update_workbook(
         let address = format!("{}1", column_name(index as u32 + 1));
         let cell = sheet.cell_mut(&address[..]);
         cell.set_value(*value);
-        cell.get_style_mut().get_font_mut().set_bold(true);
-        cell.get_style_mut()
-            .get_font_mut()
-            .get_color_mut()
+        cell.style_mut().font_mut().set_bold(true);
+        cell.style_mut()
+            .font_mut()
+            .color_mut()
             .set_argb_str("FFFFFFFF");
-        let fill = cell.get_style_mut().get_fill_mut().get_pattern_fill_mut();
+        let fill = cell.style_mut().fill_mut().pattern_fill_mut();
         fill.set_pattern_type(PatternValues::Solid);
         fill.set_foreground_color(Color::default().set_argb_str("FF1F4E78").clone());
     }

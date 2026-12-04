@@ -13,8 +13,8 @@
 
 ## Дальше
 - Этап 6 — завершён: Tauri запускался в dev режиме, UI-Rust IPC проверен, миграция OLD БД прошла на временной копии с integrity_check, PDFium извлёк строки синтетического PDF; Rust DOCX/XLSX семантически совпали с OLD Python на одинаковых синтетических данных. Rust tests: 19 passed, 1 ignored. Результаты — docs/STAGE6_TESTS.md и docs/TEST_RESULTS.md.
-- Этап 7 — оптимизация и безопасность: проверяются CSP/capabilities, секреты и состав зависимостей; выполняются доступные audit, clippy, TypeScript и ESLint проверки.
-- Этап 8 — release-сборка и установщик. Перед сборкой нужно выбрать NSIS или MSI.
+- Этап 7 — завершён: CSP и capabilities сокращены до нужных ресурсов/диалогов, устаревшие Rust API и clippy lint-ы исправлены; проверены зависимости, отсутствие Python, shell/eval, секретов и npm advisories. `cargo clippy -D warnings`, `cargo test`, TypeScript и frontend build проходят. Cargo Audit и ESLint не установлены и зафиксированы как ограничения (глобально не устанавливались). Подробности — docs/STAGE7_SECURITY.md.
+- Этап 8 — release-сборка и установщик. Перед сборкой требуется выбор NSIS или MSI; также проверить WebView2, запуск установленного приложения, кириллический путь и первый запуск без существующей базы.
 
 ## Принятые решения
 - PDF: pdfium-render; Windows runtime нужно включить в поставку приложения.
