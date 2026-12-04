@@ -1,0 +1,9 @@
+node_modules/
+target/
+dist/
+.env
+.env.*
+*.db
+*.sqlite
+*.sqlite3
+/tests/fixtures/
