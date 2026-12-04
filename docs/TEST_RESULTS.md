@@ -55,3 +55,14 @@
 - Ручная инвентаризация зависимостей не выявила неиспользуемых: Cargo/NPM runtime и build зависимости имеют ссылки из кода/конфигурации.
 - Проверка git-tracked файлов: 0 секретных файлов, 0 Python-файлов, 0 совпадений с API-key шаблоном, 0 shell/eval ссылок.
 - Подробнее: [STAGE7_SECURITY.md](STAGE7_SECURITY.md).
+
+## Проверки этапа 8
+
+- `npx tauri build --bundles nsis` — успешно; Release x64 app и NSIS installer собраны.
+- NSIS target настроен как per-user (`currentUser`), silent WebView2 `downloadBootstrapper`, installer/uninstaller используют `icons/icon.ico`, язык выбирается по системе (Russian/English).
+- Установщик запущен без elevation в `C:\Users\Lenovo\AppData\Local\Programs\ABN Solution Кириллица`. Установленное приложение запущено; окно имело заголовок `ABN Solution`.
+- До запуска `abn_solution.db` отсутствовала. Первый запуск создал schema version 2; SQLite `integrity_check=ok`, заказов 0.
+- Установленная папка содержала Tauri executable, шаблоны DOCX/XLSX, translation dictionary, PDFium DLL и лицензии; Python-файлов не найдено.
+- Smoke-test приложение удалено через штатный NSIS uninstaller; созданная им пустая тестовая DB удалена. Исходные пользовательские данные не затронуты.
+- Установщик: `src-tauri/target/release/bundle/nsis/ABN Solution_0.1.0_x64-setup.exe`, размер 9,015,407 байт; SHA-256 `04AFCF3B4D1631D36756A6AD10054D87F15C61E9DC7F8E07A6BAA6EB59B2EF04`.
+- WebView2 уже был установлен на машине, поэтому скачивание bootstrapper на чистой системе не проверялось.
