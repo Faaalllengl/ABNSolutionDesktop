@@ -3,18 +3,19 @@
 Обновлено: 2026-12-04
 
 ## Сделано
-- Этап 0 — разведка: OLD HEAD зафиксирован, рабочее дерево чистое, 33 теста прошли с PYTHONDONTWRITEBYTECODE=1. Отчёт: docs/STAGE0_REPORT.md.
-- Этап 1 — аудит: описаны сценарии/API, алгоритмы, модули, схема/миграции SQLite, Gemini, безопасность, library matrix и риски. Отчёт: docs/MIGRATION_AUDIT.md.
-- NEW инициализирован на ветке migration; добавлен .gitignore.
+- Этап 0 — разведка: OLD HEAD зафиксирован, рабочее дерево чистое, 33 теста прошли с PYTHONDONTWRITEBYTECODE=1. docs/STAGE0_REPORT.md.
+- Этап 1 — аудит: сценарии/API, расчёты, модули, SQLite, Gemini, безопасность, библиотечные риски. docs/MIGRATION_AUDIT.md.
+- Этап 2 — архитектура: целевые слои, команды и DTO, AppError, AppState, AppData, диалоги, фоновые операции, безопасность файлов и логирование. docs/ARCHITECTURE.md.
+- NEW на ветке migration; .gitignore настроен.
 
 ## Дальше
-- Этап 2 — архитектура Tauri/React/Rust, Commands, модели/ошибки, AppData, фоновые операции и логирование.
-- Затем остановиться на контрольной точке до этапа 3.
+- Контрольная точка после этапов 1–2: ждать одобрения аудита, архитектуры, выбора библиотек и хранилища Gemini key.
+- После одобрения — этап 3, Rust бизнес-логика и эталонные fixtures.
 
 ## Открытые решения
 - PDF: pdfium-render с поставкой Pdfium либо lopdf после сравнения.
-- XLSX: calamine для чтения; подтвердить сохранность шаблонов в umya-spreadsheet; rust_xlsxwriter не меняет существующие книги.
-- DOCX: подтвердить XML-подстановку в шаблон или применимость docx-rs.
-- Gemini key: рекомендован Windows Credential Manager; альтернатива — ACL-защищённое хранение в AppData.
+- XLSX: calamine для чтения; проверить сохранение шаблонов umya-spreadsheet; rust_xlsxwriter не меняет существующие книги.
+- DOCX: подтвердить XML-подстановку или применимость docx-rs.
+- Gemini key: рекомендован Windows Credential Manager; альтернатива — ACL-файл в AppData.
 - NSIS/MSI выбрать до этапа 8.
-- Реальные документы OLD не использовать в фикстурах без обезличивания.
+- Реальные документы OLD не использовать для fixtures без обезличивания.
