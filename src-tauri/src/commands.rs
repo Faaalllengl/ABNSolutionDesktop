@@ -56,7 +56,7 @@ fn order_by_id(conn: &Connection, order_id: i64) -> Result<OrderDto> {
         [order_id], |r| Ok((r.get::<_,i64>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,Option<String>>(3)?,r.get::<_,String>(4)?,r.get::<_,Option<i64>>(5)?,r.get::<_,String>(6)?,r.get::<_,String>(7)?,r.get::<_,String>(8)?,r.get::<_,String>(9)?,r.get::<_,String>(10)?,r.get::<_,f64>(11)?,r.get::<_,Option<String>>(12)?))
     ).optional()?.ok_or_else(|| AppError::not_found("Заказ не найден"))?;
 
-    let mut items_stmt = conn.prepare("SELECT oi.order_item_id,oi.line_number,oi.part_id,oi.product_name,oi.russian_name,oi.article,oi.quantity,oi.unit_price_usd,oi.total_price_usd,oi.unit_weight_kg,oi.total_weight_kg,oi.tnved_code,oi.oktru_code,COALESCE(p.requires_identification_act,0),COALESCE((SELECT group_concat(a.name, ', ') FROM identification_act_parts iap JOIN identification_acts a USING(act_id) WHERE iap.part_id=p.part_id),'') FROM order_items oi LEFT JOIN parts p ON p.part_id=oi.part_id WHERE oi.order_id=?1 ORDER BY oi.line_number")?;
+    let mut items_stmt = conn.prepare("SELECT oi.order_item_id,oi.line_number,oi.part_id,CASE WHEN p.part_id IS NOT NULL THEN p.original_name ELSE oi.product_name END,CASE WHEN p.part_id IS NOT NULL THEN p.russian_name ELSE oi.russian_name END,CASE WHEN p.part_id IS NOT NULL THEN p.article ELSE oi.article END,oi.quantity,oi.unit_price_usd,oi.total_price_usd,CASE WHEN p.part_id IS NOT NULL THEN p.unit_weight_kg ELSE oi.unit_weight_kg END,CASE WHEN p.part_id IS NOT NULL THEN COALESCE(ROUND(oi.quantity*p.unit_weight_kg,3),0) ELSE oi.total_weight_kg END,CASE WHEN p.part_id IS NOT NULL THEN p.tnved_code ELSE oi.tnved_code END,CASE WHEN p.part_id IS NOT NULL THEN p.oktru_code ELSE oi.oktru_code END,COALESCE(p.requires_identification_act,0),COALESCE((SELECT group_concat(a.name, ', ') FROM identification_act_parts iap JOIN identification_acts a USING(act_id) WHERE iap.part_id=p.part_id),'') FROM order_items oi LEFT JOIN parts p ON p.part_id=oi.part_id WHERE oi.order_id=?1 ORDER BY oi.line_number")?;
     let items = items_stmt
         .query_map([order_id], |r| {
             Ok(OrderItemDto {
@@ -425,7 +425,7 @@ pub async fn catalog_import_update(
             let existing: Option<i64> = tx.query_row("SELECT part_id FROM parts WHERE upper(trim(article))=upper(trim(?1))", [&item.article], |r|r.get(0)).optional()?;
             match existing {
                 Some(id) => {
-                    tx.execute("UPDATE parts SET original_name=COALESCE(NULLIF(?1,''),original_name),russian_name=COALESCE(NULLIF(?2,''),russian_name),unit_weight_kg=COALESCE(?3,unit_weight_kg),tnved_code=COALESCE(NULLIF(?4,''),tnved_code),oktru_code=COALESCE(NULLIF(?5,''),oktru_code),is_unconfirmed=0 WHERE part_id=?6", params![item.original_name,item.russian_name,item.unit_weight_kg,item.tnved_code,item.oktru_code,id])?;
+                    tx.execute("UPDATE parts SET original_name=COALESCE(NULLIF(?1,''),original_name),russian_name=COALESCE(NULLIF(?2,''),russian_name),unit_weight_kg=COALESCE(?3,unit_weight_kg),tnved_code=COALESCE(NULLIF(tnved_code,''),NULLIF(?4,'')),oktru_code=COALESCE(NULLIF(?5,''),oktru_code),is_unconfirmed=0 WHERE part_id=?6", params![item.original_name,item.russian_name,item.unit_weight_kg,item.tnved_code,item.oktru_code,id])?;
                     summary.updated += 1;
                 }
                 None => {
@@ -438,6 +438,126 @@ pub async fn catalog_import_update(
         tx.commit()?;
         Ok(summary)
     }).await
+}
+
+fn read_tnved_import_file(input: &PathBuf) -> Result<Vec<crate::xlsx_import::TnvedImportRow>> {
+    let bytes = std::fs::read(input)
+        .map_err(|_| AppError::new(ErrorCode::Io, "Не удалось прочитать XLSX"))?;
+    crate::files::validate_upload_content(
+        input.file_name().and_then(|name| name.to_str()).unwrap_or(""),
+        &bytes,
+        &[".xlsx"],
+    )?;
+    crate::xlsx_import::import_tnved_xlsx(input)
+}
+
+#[tauri::command]
+pub async fn catalog_preview_tnved_import(
+    file_path: String,
+    state: State<'_, AppState>,
+) -> Result<TnvedImportPreviewDto> {
+    let path = state.db_path.clone();
+    let input = PathBuf::from(file_path);
+    blocking(move || {
+        let rows = read_tnved_import_file(&input)?;
+        let conn = open_db(&path)?;
+        let mut preview = TnvedImportPreviewDto {
+            rows: Vec::with_capacity(rows.len()),
+            new_codes: 0,
+            conflicts: 0,
+            unchanged: 0,
+            unmatched: 0,
+        };
+        for row in rows {
+            let existing: Option<(i64, Option<String>)> = conn
+                .query_row(
+                    "SELECT part_id,tnved_code FROM parts WHERE upper(trim(article))=upper(trim(?1)) ORDER BY part_id LIMIT 1",
+                    [&row.article],
+                    |record| Ok((record.get(0)?, record.get(1)?)),
+                )
+                .optional()?;
+            let (current_code, status) = match existing {
+                None => {
+                    preview.unmatched += 1;
+                    (None, "unmatched")
+                }
+                Some((_, current)) if current.as_deref().unwrap_or("").trim().is_empty() => {
+                    preview.new_codes += 1;
+                    (None, "new")
+                }
+                Some((_, current)) if current.as_deref().map(str::trim) == Some(row.tnved_code.as_str()) => {
+                    preview.unchanged += 1;
+                    (current, "unchanged")
+                }
+                Some((_, current)) => {
+                    preview.conflicts += 1;
+                    (current, "conflict")
+                }
+            };
+            preview.rows.push(TnvedImportPreviewRowDto {
+                article: row.article,
+                current_code,
+                imported_code: row.tnved_code,
+                status: status.to_owned(),
+            });
+        }
+        Ok(preview)
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn catalog_apply_tnved_import(
+    file_path: String,
+    replace_existing: bool,
+    state: State<'_, AppState>,
+) -> Result<TnvedImportResultDto> {
+    let path = state.db_path.clone();
+    let input = PathBuf::from(file_path);
+    blocking(move || {
+        let rows = read_tnved_import_file(&input)?;
+        let mut conn = open_db(&path)?;
+        let tx = conn.transaction()?;
+        let mut result = TnvedImportResultDto {
+            updated: 0,
+            replaced: 0,
+            unchanged: 0,
+            unmatched: 0,
+        };
+        for row in rows {
+            let existing: Option<(i64, Option<String>)> = tx
+                .query_row(
+                    "SELECT part_id,tnved_code FROM parts WHERE upper(trim(article))=upper(trim(?1)) ORDER BY part_id LIMIT 1",
+                    [&row.article],
+                    |record| Ok((record.get(0)?, record.get(1)?)),
+                )
+                .optional()?;
+            match existing {
+                None => result.unmatched += 1,
+                Some((part_id, current)) if current.as_deref().unwrap_or("").trim().is_empty() => {
+                    tx.execute(
+                        "UPDATE parts SET tnved_code=?1 WHERE part_id=?2",
+                        params![row.tnved_code, part_id],
+                    )?;
+                    result.updated += 1;
+                }
+                Some((_, current)) if current.as_deref().map(str::trim) == Some(row.tnved_code.as_str()) => {
+                    result.unchanged += 1;
+                }
+                Some((part_id, _)) if replace_existing => {
+                    tx.execute(
+                        "UPDATE parts SET tnved_code=?1 WHERE part_id=?2",
+                        params![row.tnved_code, part_id],
+                    )?;
+                    result.replaced += 1;
+                }
+                Some((_, _)) => result.unchanged += 1,
+            }
+        }
+        tx.commit()?;
+        Ok(result)
+    })
+    .await
 }
 
 #[tauri::command]
@@ -610,15 +730,26 @@ pub async fn order_import_pdf(
         let rows = crate::pdf_import::parse_pdf(&input, &pdfium)?;
         let mut conn = open_db(&db_path)?;
         let supplier_id:i64 = conn.query_row("SELECT supplier_id FROM suppliers WHERE is_active=1 ORDER BY sort_order,supplier_id LIMIT 1",[],|r|r.get(0)).optional()?.ok_or_else(AppError::database)?;
+        let tx=conn.transaction()?;
         let mut parts=std::collections::HashMap::new();
         {
-            let mut stmt=conn.prepare("SELECT part_id,article,russian_name,unit_weight_kg,tnved_code,oktru_code FROM parts WHERE supplier_id=?1")?;
-            for row in stmt.query_map([supplier_id],|r|Ok((r.get::<_,String>(1)?,crate::pdf_import::PartLookup{part_id:r.get(0)?,russian_name:r.get(2)?,unit_weight_kg:r.get(3)?,tnved_code:r.get(4)?,oktru_code:r.get(5)?})))? {
-                let (article,part)=row?; parts.insert(article.trim().to_uppercase(),part);
+            let mut stmt=tx.prepare("SELECT part_id,article,original_name,russian_name,unit_weight_kg,tnved_code,oktru_code FROM parts ORDER BY part_id")?;
+            for row in stmt.query_map([],|r|Ok((r.get::<_,String>(1)?,crate::pdf_import::PartLookup{part_id:r.get(0)?,original_name:r.get(2)?,russian_name:r.get(3)?,unit_weight_kg:r.get(4)?,tnved_code:r.get(5)?,oktru_code:r.get(6)?})))? {
+                let (article,part)=row?; parts.entry(article.trim().to_uppercase()).or_insert(part);
             }
         }
+        for row in &rows {
+            let key=row.article.trim().to_uppercase();
+            if parts.contains_key(&key) { continue; }
+            let original_name=row.description.trim();
+            if original_name.is_empty() {
+                return Err(AppError::validation(format!("Для артикула {} не найдено английское описание",row.article)));
+            }
+            tx.execute("INSERT INTO parts(supplier_id,article,original_name,is_unconfirmed) VALUES(?1,?2,?3,1)",params![supplier_id,row.article,original_name])?;
+            let part_id=tx.last_insert_rowid();
+            parts.insert(key,crate::pdf_import::PartLookup{part_id,original_name:original_name.to_owned(),russian_name:None,unit_weight_kg:None,tnved_code:None,oktru_code:None});
+        }
         let enriched=crate::pdf_import::enrich_rows(&rows,&parts);
-        let tx=conn.transaction()?;
         tx.execute("INSERT INTO orders(supplier_id,order_number,name,client_id,contract_number,contract_date,delivery_city,packing) VALUES(?1,?2,?3,?4,?5,NULLIF(?6,''),?7,?8)",params![supplier_id,order_number,name,client_id,contract_number,contract_date,if delivery_city.trim().is_empty(){"Уральск"}else{&delivery_city},if packing.trim().is_empty(){"Коробка"}else{&packing}]).map_err(|e|if matches!(e,rusqlite::Error::SqliteFailure(ref x,_) if x.code==rusqlite::ErrorCode::ConstraintViolation){AppError::new(ErrorCode::Conflict,"Номер заказа уже используется")}else{AppError::database()})?;
         let order_id=tx.last_insert_rowid();
         let folder=data_dir.join("orders").join(order_id.to_string());

@@ -117,6 +117,28 @@ export interface ImportSummary {
   skipped: number;
 }
 
+export interface TnvedImportPreviewRow {
+  article: string;
+  currentCode: string | null;
+  importedCode: string;
+  status: 'new' | 'conflict' | 'unchanged' | 'unmatched';
+}
+
+export interface TnvedImportPreview {
+  rows: TnvedImportPreviewRow[];
+  newCodes: number;
+  conflicts: number;
+  unchanged: number;
+  unmatched: number;
+}
+
+export interface TnvedImportResult {
+  updated: number;
+  replaced: number;
+  unchanged: number;
+  unmatched: number;
+}
+
 export interface TranslationResult {
   translated: number;
   failed: number;

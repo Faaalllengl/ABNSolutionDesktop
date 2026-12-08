@@ -6,6 +6,7 @@ import { chooseFile } from '../services/files';
 import { notify } from '../utils/toast';
 import { AppShell } from '../components/AppShell';
 import { PageMessage } from '../components/PageMessage';
+import { TnvedImportDialog } from '../components/TnvedImportDialog';
 
 const columns = [
   ['rowNumber', '№'], ['russianName', 'Русское название'], ['productName', 'Английское название'], ['article', 'Артикул'],
@@ -20,6 +21,7 @@ type IdentificationView = 'choose' | 'manual' | 'file';
 const defaultColumns = columns.map(([key]) => key);
 const numericColumns = new Set<ColumnKey>(['rowNumber', 'quantity', 'unitPriceUsd', 'totalPriceUsd', 'unitWeightKg']);
 const columnStorageKey = 'abn.order.table-columns.v1';
+const sharedPartFields = new Set<keyof OrderItem>(['productName', 'russianName', 'unitWeightKg', 'tnvedCode', 'oktruCode']);
 
 function missingNumber(value: number | null | undefined): boolean { return value === null || value === undefined || !Number.isFinite(Number(value)); }
 function money(value: number): string { return `$${Number(value || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`; }
@@ -56,6 +58,7 @@ export function OrderPage({ orderId }: { orderId: number | null }) {
   const [identificationBusy, setIdentificationBusy] = useState(false);
   const [identificationStatus, setIdentificationStatus] = useState('');
   const [newTask, setNewTask] = useState('');
+  const [tnvedImportOpen, setTnvedImportOpen] = useState(false);
   const identificationDialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -102,10 +105,13 @@ export function OrderPage({ orderId }: { orderId: number | null }) {
   const updateItem = (itemId: number, key: keyof OrderItem, raw: string) => {
     setOrder((current) => {
       if (!current) return current;
+      const target = current.items.find((item) => item.orderItemId === itemId);
+      if (!target) return current;
+      const numeric = key === 'quantity' || key === 'unitPriceUsd' || key === 'unitWeightKg';
+      const value: unknown = numeric ? (raw === '' ? null : Number(raw)) : raw;
       const items = current.items.map((item) => {
-        if (item.orderItemId !== itemId) return item;
-        const numeric = key === 'quantity' || key === 'unitPriceUsd' || key === 'unitWeightKg';
-        const value: unknown = numeric ? (raw === '' ? null : Number(raw)) : raw;
+        const samePart = target.partId != null && item.partId === target.partId;
+        if (item.orderItemId !== itemId && !(samePart && sharedPartFields.has(key))) return item;
         return { ...item, [key]: value };
       });
       return { ...current, items };
@@ -122,13 +128,18 @@ export function OrderPage({ orderId }: { orderId: number | null }) {
       const saved = await ordersApi.update(update);
       setOrder(saved);
       setDirty(false);
-      setSaveState('Состав заказа сохранён');
-      notify('Изменения сохранены');
+      setSaveState('Изменения заказа и базы сохранены');
+      notify('Изменения сохранены в заказе и общей базе');
       return true;
     } catch (reason) {
       notify((reason as Error).message || 'Не удалось сохранить изменения. Проверьте соединение и попробуйте снова.');
       return false;
     } finally { setSaving(false); }
+  };
+
+  const openTnvedImport = async () => {
+    if (dirty && !(await save())) return;
+    setTnvedImportOpen(true);
   };
 
   const removeItem = async (item: OrderItem) => {
@@ -281,6 +292,7 @@ export function OrderPage({ orderId }: { orderId: number | null }) {
         <div className="order-actionbar" aria-label="Действия по заказу">
           <button className="outline-button" onClick={() => { setNewTask(''); document.getElementById('new-order-task')?.focus(); }}>＋ Задача</button>
           <button className="outline-button" onClick={openIdentification}>На акт идентификации</button>
+          <button className="outline-button" onClick={() => void openTnvedImport}>Дополнить коды ТН ВЭД</button>
           <details className="order-action-menu"><summary className="outline-button">Документы <span className="disclosure-chevron" aria-hidden="true" /></summary><div className="order-action-menu-panel">
             <button className="tool-button" onClick={() => void generateDocuments()} disabled={generateBusy}><span>{generateBusy ? 'Генерируем…' : 'Сгенерировать документы'}</span></button>
             <p className="empty-note">{generationNote}</p>
@@ -312,7 +324,7 @@ export function OrderPage({ orderId }: { orderId: number | null }) {
               return <tr className={targetClass} key={item.orderItemId}>
                 <td data-column="rowNumber">{index + 1}</td>
                 <td data-column="russianName"><input className="cell-input" value={item.russianName ?? ''} placeholder="Заполнить" onChange={(event) => updateItem(item.orderItemId, 'russianName', event.target.value)} /></td>
-                <td data-column="productName" className="english-name">{item.productName}</td><td data-column="article" className="article">{item.article}</td>
+                <td data-column="productName"><input className="cell-input" value={item.productName} onChange={(event) => updateItem(item.orderItemId, 'productName', event.target.value)} /></td><td data-column="article" className="article">{item.article}</td>
                 <td data-column="quantity"><input className="cell-input number" type="number" min="0" step="any" value={item.quantity} onChange={(event) => updateItem(item.orderItemId, 'quantity', event.target.value)} /></td>
                 <td data-column="unitPriceUsd"><input className="cell-input number" type="number" min="0" step="0.01" value={item.unitPriceUsd} onChange={(event) => updateItem(item.orderItemId, 'unitPriceUsd', event.target.value)} /></td>
                 <td data-column="totalPriceUsd" className="line-total">{money(item.totalPriceUsd)}</td>
@@ -335,6 +347,7 @@ export function OrderPage({ orderId }: { orderId: number | null }) {
         </details>
       </section>
 
+      {tnvedImportOpen ? <TnvedImportDialog onClose={() => setTnvedImportOpen(false)} onApplied={async () => setOrder(await ordersApi.get(order.orderId))} /> : null}
       <dialog className="identification-dialog" ref={identificationDialog} onClick={(event) => { if (event.target === event.currentTarget) closeIdentification(); }}>
         <div className="identification-dialog-card"><header className="identification-dialog-header"><div><h2>Позиции для акта идентификации</h2><p>Отмеченные запчасти сохраняются в общей базе и будут отмечаться в других заказах. Красный цвет — акта ещё нет, зелёный — он прикреплён.</p></div><button className="modal-close" onClick={closeIdentification} aria-label="Закрыть">×</button></header>
           {identificationView === 'choose' ? <section className="identification-view"><div className="identification-mode-list">

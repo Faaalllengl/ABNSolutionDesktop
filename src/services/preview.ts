@@ -91,6 +91,8 @@ export async function previewInvoke<T>(command: string, args: Record<string, unk
     }
     case 'catalog_create_update_template': return { fileName: 'BaseUpdate_20261204_120000.xlsx' } as T;
     case 'catalog_import_update': return { inserted: 2, updated: 3, attached: 0, skipped: 1 } as T;
+    case 'catalog_preview_tnved_import': return { rows: [], newCodes: 0, conflicts: 0, unchanged: 0, unmatched: 0 } as T;
+    case 'catalog_apply_tnved_import': return { updated: 0, replaced: 0, unchanged: 0, unmatched: 0 } as T;
     case 'acts_list': return clone(acts.map(({ actId, name, createdAt, partCount }) => ({ actId, name, createdAt, partCount }))) as T;
     case 'act_get': {
       const act = acts.find((value) => value.actId === Number(args.actId));

@@ -133,6 +133,34 @@ pub struct ImportSummaryDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct TnvedImportPreviewRowDto {
+    pub article: String,
+    pub current_code: Option<String>,
+    pub imported_code: String,
+    pub status: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TnvedImportPreviewDto {
+    pub rows: Vec<TnvedImportPreviewRowDto>,
+    pub new_codes: usize,
+    pub conflicts: usize,
+    pub unchanged: usize,
+    pub unmatched: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TnvedImportResultDto {
+    pub updated: usize,
+    pub replaced: usize,
+    pub unchanged: usize,
+    pub unmatched: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct TranslationResultDto {
     pub translated: usize,
     pub failed: usize,

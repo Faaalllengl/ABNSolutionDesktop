@@ -73,8 +73,12 @@ fn translate_order_items_with_deadline(
     operation_timeout: Duration,
 ) -> Result<TranslationOutcome> {
     let mut statement = conn.prepare(
-        "SELECT oi.order_item_id, oi.product_name, oi.russian_name, oi.part_id
-         FROM order_items oi WHERE oi.order_id=?1 ORDER BY oi.line_number",
+        "SELECT oi.order_item_id,
+                CASE WHEN p.part_id IS NOT NULL THEN p.original_name ELSE oi.product_name END,
+                CASE WHEN p.part_id IS NOT NULL THEN p.russian_name ELSE oi.russian_name END,
+                oi.part_id
+         FROM order_items oi LEFT JOIN parts p ON p.part_id=oi.part_id
+         WHERE oi.order_id=?1 ORDER BY oi.line_number",
     )?;
     let rows = statement.query_map([order_id], |row| {
         Ok((

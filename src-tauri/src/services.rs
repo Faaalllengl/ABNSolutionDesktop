@@ -55,7 +55,41 @@ pub fn update_order(
             order_id
         ],
     )?;
+    let supports_part_links = {
+        let mut statement = conn.prepare("PRAGMA table_info(order_items)")?;
+        statement
+            .query_map([], |row| row.get::<_, String>(1))?
+            .collect::<std::result::Result<Vec<_>, _>>()?
+            .iter()
+            .any(|column| column == "part_id")
+    };
     for item in order["items"].as_array().expect("normalized items array") {
+        let item_id = item["order_item_id"].as_i64().expect("normalized item id");
+        let part_id: Option<i64> = if supports_part_links {
+            conn.query_row(
+                "SELECT part_id FROM order_items WHERE order_item_id=?1 AND order_id=?2",
+                params![item_id, order_id],
+                |row| row.get(0),
+            )?
+        } else {
+            None
+        };
+        if let Some(part_id) = part_id {
+            if item["product_name"].as_str().unwrap_or("").trim().is_empty() {
+                return Err(AppError::validation("Английское название запчасти не может быть пустым"));
+            }
+            conn.execute(
+                "UPDATE parts SET original_name=?1,russian_name=?2,unit_weight_kg=?3,tnved_code=?4,oktru_code=?5 WHERE part_id=?6",
+                params![
+                    item["product_name"].as_str(),
+                    text_or_null(item.get("russian_name")),
+                    number_or_null(item.get("unit_weight_kg")),
+                    text_or_null(item.get("tnved_code")),
+                    text_or_null(item.get("oktru_code")),
+                    part_id
+                ],
+            )?;
+        }
         conn.execute(
             "UPDATE order_items SET product_name=?1, russian_name=?2, quantity=?3, unit_price_usd=?4, total_price_usd=?5, unit_weight_kg=?6, total_weight_kg=?7, tnved_code=?8, oktru_code=?9 WHERE order_item_id=?10 AND order_id=?11",
             params![
@@ -68,7 +102,7 @@ pub fn update_order(
                 number_or_null(item.get("total_weight_kg")),
                 text_or_null(item.get("tnved_code")),
                 text_or_null(item.get("oktru_code")),
-                item["order_item_id"].as_i64(),
+                item_id,
                 order_id,
             ],
         )?;

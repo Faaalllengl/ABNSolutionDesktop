@@ -5,6 +5,7 @@ import { chooseFile } from '../services/files';
 import { notify } from '../utils/toast';
 import { AppShell } from '../components/AppShell';
 import { PageMessage } from '../components/PageMessage';
+import { TnvedImportDialog } from '../components/TnvedImportDialog';
 
 function complete(part: Part): boolean {
   return Boolean(part.russianName?.trim()) && part.unitWeightKg !== null && part.unitWeightKg !== undefined && Boolean(part.tnvedCode?.trim());
@@ -17,6 +18,7 @@ export function BasePage() {
   const [error, setError] = useState('');
   const [modal, setModal] = useState(false);
   const [modalError, setModalError] = useState('');
+  const [tnvedImportOpen, setTnvedImportOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -75,7 +77,7 @@ export function BasePage() {
     <section className="base-summary"><div><p className="muted">Единый справочник деталей поставщиков</p><h2>Great Plains <span className="base-count" id="baseCount">{parts.length} позиций</span></h2></div><div className="base-legend"><span><i className="legend-dot filled" />Данные заполнены</span><span><i className="legend-dot empty" />Требует проверки</span></div></section>
     <article className="panel base-panel">
       <div className="panel-heading"><div><p className="eyebrow">СПРАВОЧНИК</p><h3>Все запчасти</h3></div>
-        <div className="base-actions"><label className="search-box base-search" htmlFor="partsSearch"><span aria-hidden="true">⌕</span><input id="partsSearch" type="search" placeholder="Артикул или название" value={search} onChange={(event) => setSearch(event.target.value)} /></label><button className="outline-button" onClick={() => void createTemplate('missing')}>Дополнить базу данных</button><button className="primary-button" onClick={() => { setModalError(''); setModal(true); }}>Пополнить базу данных</button></div>
+        <div className="base-actions"><label className="search-box base-search" htmlFor="partsSearch"><span aria-hidden="true">⌕</span><input id="partsSearch" type="search" placeholder="Артикул или название" value={search} onChange={(event) => setSearch(event.target.value)} /></label><button className="outline-button" onClick={() => setTnvedImportOpen(true)}>Дополнить коды ТН ВЭД</button><button className="outline-button" onClick={() => void createTemplate('missing')}>Дополнить базу данных</button><button className="primary-button" onClick={() => { setModalError(''); setModal(true); }}>Пополнить базу данных</button></div>
       </div>
       <div className="base-note">Признак «Требуется акт» хранится в карточке запчасти и применяется во всех заказах. Его можно изменить здесь.</div>
       {error ? <PageMessage error={error} /> : <div className="table-wrap base-table-wrap"><table className="parts-table"><thead><tr><th>АРТИКУЛ</th><th>АНГЛИЙСКОЕ НАЗВАНИЕ</th><th>РУССКОЕ НАЗВАНИЕ</th><th>ВЕС, КГ</th><th>ТН ВЭД</th><th>ПРИКРЕПЛЁННЫЙ АКТ</th><th>ТРЕБУЕТСЯ АКТ</th><th>ОКТРУ</th><th>СТАТУС</th></tr></thead><tbody>
@@ -95,5 +97,6 @@ export function BasePage() {
       <button className="modal-close" onClick={() => setModal(false)} aria-label="Закрыть">×</button><p className="eyebrow">БАЗА ЗАПЧАСТЕЙ / ПОПОЛНЕНИЕ</p><h2 id="baseModalTitle">Пополнить базу данных</h2><p className="modal-caption">Создайте шаблон в папке BaseUpdate, заполните его и затем выберите готовый файл.</p>
       <div className="base-update-choice"><button className="primary-button" onClick={() => void createTemplate('new')}>Создать новый шаблон</button><button className="outline-button" onClick={() => void importTemplate()}>Пополнить из существующего</button></div><p className="form-error" role="alert">{modalError}</p>
     </div></div>
+    {tnvedImportOpen ? <TnvedImportDialog onClose={() => setTnvedImportOpen(false)} onApplied={async () => setParts(await catalogApi.search(search))} /> : null}
   </AppShell>;
 }

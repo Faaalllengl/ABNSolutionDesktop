@@ -22,6 +22,7 @@ pub use error::{AppError, ErrorCode, Result};
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(data_dir.join("orders"))?;
@@ -66,6 +67,8 @@ pub fn run() {
             commands::act_remove_part,
             commands::catalog_create_update_template,
             commands::catalog_import_update,
+            commands::catalog_preview_tnved_import,
+            commands::catalog_apply_tnved_import,
             commands::order_document_add,
             commands::order_generate_documents,
             commands::order_import_identification_targets,

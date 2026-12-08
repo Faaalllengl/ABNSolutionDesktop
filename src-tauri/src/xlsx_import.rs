@@ -21,6 +21,12 @@ pub struct IdentificationImportRow {
     pub russian_name: String,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TnvedImportRow {
+    pub article: String,
+    pub tnved_code: String,
+}
+
 fn cell_text(cell: Option<&Data>) -> String {
     match cell {
         None | Some(Data::Empty) => String::new(),
@@ -154,6 +160,71 @@ pub fn import_base_update_xlsx(path: &Path) -> Result<Vec<BaseUpdateRow>> {
         .map(|row| row.iter().map(|cell| cell_text(Some(cell))).collect())
         .collect::<Vec<Vec<String>>>();
     parse_base_update_rows(&rows)
+}
+
+pub fn parse_tnved_import_rows(rows: &[Vec<String>]) -> Result<Vec<TnvedImportRow>> {
+    let mut result = Vec::new();
+    let mut seen = std::collections::HashMap::<String, String>::new();
+    for (index, row) in rows.iter().enumerate() {
+        let article = row.first().cloned().unwrap_or_default().trim().to_owned();
+        let tnved_code = row.get(1).cloned().unwrap_or_default().trim().to_owned();
+        if article.is_empty() && tnved_code.is_empty() {
+            continue;
+        }
+        let article_header = header_key(&article);
+        if index == 0
+            && (article_header.starts_with("артикул")
+                || article_header.starts_with("article")
+                || article_header.starts_with("partnumber"))
+        {
+            continue;
+        }
+        if article.is_empty() {
+            return Err(AppError::new(
+                ErrorCode::ImportParse,
+                format!("В строке {} указан код ТН ВЭД без артикула", index + 1),
+            ));
+        }
+        if tnved_code.is_empty() {
+            return Err(AppError::new(
+                ErrorCode::ImportParse,
+                format!("Для артикула {article} не указан код ТН ВЭД (строка {})", index + 1),
+            ));
+        }
+        let key = article.to_uppercase();
+        if let Some(previous) = seen.get(&key) {
+            if previous != &tnved_code {
+                return Err(AppError::new(
+                    ErrorCode::ImportParse,
+                    format!("Для артикула {article} в файле указаны разные коды ТН ВЭД"),
+                ));
+            }
+            continue;
+        }
+        seen.insert(key, tnved_code.clone());
+        result.push(TnvedImportRow { article, tnved_code });
+    }
+    if result.is_empty() {
+        return Err(AppError::new(
+            ErrorCode::ImportParse,
+            "В XLSX не найдены строки с артикулами и кодами ТН ВЭД",
+        ));
+    }
+    Ok(result)
+}
+
+pub fn import_tnved_xlsx(path: &Path) -> Result<Vec<TnvedImportRow>> {
+    let mut workbook = open_workbook_auto(path)
+        .map_err(|_| AppError::new(ErrorCode::ImportParse, "Не удалось прочитать XLSX"))?;
+    let sheet = workbook
+        .worksheet_range_at(0)
+        .ok_or_else(|| AppError::new(ErrorCode::ImportParse, "В XLSX отсутствует лист"))?
+        .map_err(|_| AppError::new(ErrorCode::ImportParse, "Не удалось прочитать лист XLSX"))?;
+    let rows = sheet
+        .rows()
+        .map(|row| row.iter().map(|cell| cell_text(Some(cell))).collect())
+        .collect::<Vec<Vec<String>>>();
+    parse_tnved_import_rows(&rows)
 }
 
 pub fn parse_identification_import_rows(rows: &[Vec<String>]) -> Vec<IdentificationImportRow> {

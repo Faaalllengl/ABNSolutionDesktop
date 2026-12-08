@@ -17,6 +17,7 @@ pub struct PdfImportRow {
 #[derive(Debug, Clone)]
 pub struct PartLookup {
     pub part_id: i64,
+    pub original_name: String,
     pub russian_name: Option<String>,
     pub unit_weight_kg: Option<f64>,
     pub tnved_code: Option<String>,
@@ -132,7 +133,9 @@ pub fn enrich_rows(
             let weight = part.and_then(|p| p.unit_weight_kg);
             EnrichedPdfRow {
                 article: row.article.clone(),
-                description: row.description.clone(),
+                description: part
+                    .map(|p| p.original_name.clone())
+                    .unwrap_or_else(|| row.description.clone()),
                 quantity: row.quantity,
                 source_price: row.source_price,
                 unit_price_usd: price,
@@ -185,6 +188,7 @@ WASHER-2 Large washer 0 1.5 1 EA 0 US 0 US 2,345.67 US 0 US";
             "BOLT-1".into(),
             PartLookup {
                 part_id: 4,
+                original_name: "Bolt".into(),
                 russian_name: Some("Болт".into()),
                 unit_weight_kg: Some(0.25),
                 tnved_code: Some("T1".into()),

@@ -180,11 +180,12 @@ pub fn normalize_order_update(payload: &Value) -> Result<Value> {
         let total_price = crate::formatting::python_round(quantity * unit_price, 2);
         let total_weight = unit_weight.map(|v| crate::formatting::python_round(quantity * v, 3));
         let russian_name = optional_text(item.get("russian_name"), "");
+        let product_name = optional_text(item.get("product_name"), "");
         let tnved = optional_text(item.get("tnved_code"), "");
         let oktru = optional_text(item.get("oktru_code"), "");
         normalized_items.push(json!({
             "order_item_id": id,
-            "product_name": optional_text(item.get("product_name"), ""),
+            "product_name": product_name,
             "russian_name": if russian_name.is_empty() { Value::Null } else { json!(russian_name) },
             "quantity": quantity,
             "unit_price_usd": unit_price,

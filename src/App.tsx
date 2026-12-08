@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { isTauri } from '@tauri-apps/api/core';
+import { check } from '@tauri-apps/plugin-updater';
 import type { Screen } from './types/models';
 import { HomePage } from './pages/HomePage';
 import { BasePage } from './pages/BasePage';
@@ -20,6 +22,29 @@ export default function App() {
     const onPopState = () => setRoute(currentRoute());
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
+  }, []);
+
+  useEffect(() => {
+    if (!isTauri()) return;
+    const timer = window.setTimeout(() => {
+      void check().then(async (update) => {
+        if (!update) return;
+        const install = window.confirm(`Доступна версия ${update.version}. Установить обновление сейчас? Приложение закроется после запуска установщика.`);
+        if (install) {
+          try {
+            await update.downloadAndInstall();
+          } catch (error) {
+            window.alert(`Не удалось установить обновление: ${error instanceof Error ? error.message : String(error)}`);
+            await update.close();
+          }
+        } else {
+          await update.close();
+        }
+      }).catch((error: unknown) => {
+        console.warn('Не удалось проверить обновления ABN Solution', error);
+      });
+    }, 2500);
+    return () => window.clearTimeout(timer);
   }, []);
 
   if (route.screen === 'base') return <BasePage />;
